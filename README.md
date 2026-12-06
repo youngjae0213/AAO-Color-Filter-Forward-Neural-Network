@@ -4,7 +4,7 @@ Predict the visible transmittance spectrum of a nanoporous Fabry–Perot color f
 
 [Quick start](#quick-start) · [Training](#train-on-your-fdtd-data) · [Companion inverse design](https://github.com/youngjae0213/AAO-Color-Filter-Inverse-Neural-Network) · [Paper](https://doi.org/10.1021/acsaom.6c00260)
 
-![Nanoporous Ag/AAO/Ag filter cross-section beside a transmittance spectrum from the FDTD example workbook](assets/forward-surrogate.png)
+![Nanoporous Ag/AAO/Ag filter cross-section beside an illustrative synthetic transmittance spectrum](assets/forward-surrogate.png)
 
 ## From filter geometry to spectrum
 
@@ -31,12 +31,12 @@ Spectral RMSE and ΔE<sub>2000</sub> answer different questions. Spectral RMSE m
 
 ## Quick start
 
-Use Python 3.11 in a virtual environment. The five-row [example workbook](dataset_example.xlsx) shows the data format and exercises training, prediction and report generation on CPU.
+Use Python 3.11 in a virtual environment. The [synthetic example](dataset_example.csv) uses 18 fictional geometries and analytically generated spectra. It shows the data format and exercises training, prediction and reporting on CPU.
 
 ```bash
 python -m pip install -r requirements.txt
-python AAO_FNN.py train --data dataset_example.xlsx --epochs 2 --device cpu --output-dir outputs/demo
-python AAO_FNN.py predict --data dataset_example.xlsx --checkpoint outputs/demo/fnn_spectrum.pt --output outputs/demo/predictions.csv
+python AAO_FNN.py train --data dataset_example.csv --epochs 2 --device cpu --output-dir outputs/demo
+python AAO_FNN.py predict --data dataset_example.csv --checkpoint outputs/demo/fnn_spectrum.pt --output outputs/demo/predictions.csv
 ```
 
 ## Train on your FDTD data
@@ -60,15 +60,17 @@ The `midas` profile follows the FNN architecture and training settings in §4.2 
 | --- | --- |
 | `fnn_spectrum.pt` | Load the model, geometry column order, wavelength grid and scaler parameters for inference or MDN validation |
 | `1_rmse_vs_epoch.xlsx`, `rmse_curve.png` | Compare training and validation error over time |
-| `2_spectrum_prediction_results.xlsx` | Compare FDTD and predicted spectra for held-out geometries on paired sheets |
+| `2_spectrum_prediction_results.xlsx` | Compare reference and predicted spectra for held-out geometries on paired sheets |
 | `predicted_vs_actual.png`, `scatter_all.png` | Inspect spectrum overlays and wavelength-level agreement |
 | `3_scatter_actual_vs_predicted.xlsx` | Inspect paired simulated and predicted transmittance values. Large tables export as CSV. |
-
-The original public FNN run has three example plots. [Spectrum overlays](results/predicted_vs_actual.png) · [Training and validation curve](results/MSE_curve.png) · [Transmittance scatter](results/scatter_all.png)
 
 ## Direct Lab prediction
 
 The earlier color-only workflow learns geometry → Lab directly. Train with `--target lab` and columns `L`, `a` and `b` alongside the geometry. It produces `fnn_lab.pt` and `lab_predictions.csv`. Trusted legacy `FNN_T.pth` and `FNN_Lab.pth` checkpoints can be loaded with `predict --trust-legacy-checkpoint`.
+
+## Reuse and research data
+
+The demonstration data and the example spectra in the workflow figure are synthetic. For code or figure reuse inquiries, contact the repository owner. For the study results and research data requests, see the article and its data availability statement. [Article and Supporting Information](https://doi.org/10.1021/acsaom.6c00260)
 
 ## Citation
 
