@@ -8,7 +8,7 @@ A PyTorch surrogate predicts the 400–700 nm transmittance spectrum of a nanopo
 
 The study simulated **22,491** geometries with finite-difference time-domain (FDTD) simulations. It varied pore radius, pore period and AAO thickness while holding both Ag layers at **20 nm**. The FNN learns the geometry-to-spectrum mapping from those simulations. For inverse design, the MDN proposes geometries and the FNN predicts their spectra. The companion repository converts target and predicted spectra to CIE Lab and computes CIEDE2000. Selected designs are checked with FDTD.
 
-The 2025 KNU-EE Research Congress poster used a transfer-matrix model and an ANN to study forward prediction. The journal article used an FDTD dataset for the inverse-design and validation workflow described here.
+The 2025 KNU-EE Research Congress poster explored forward prediction using transfer-matrix spectra. The FDTD-based surrogate described here was used in the later journal study.
 
 ## Run the example
 
@@ -36,7 +36,7 @@ Training expects geometry and the selected target. Prediction expects geometry o
 python AAO_FNN.py train --profile midas --data data/spectra.csv --output-dir outputs/midas
 ```
 
-The `midas` profile uses the paper's FNN widths (512, 512, 256, 512, 512, 256, 301), LeakyReLU, Adam, a learning rate of 3.613 × 10⁻⁴, batches of 32 and 1,700 epochs. This implementation uses a seeded, approximately 70/15/15 split and fits both standard scalers on the training rows. Training and validation RMSE are reported in standardized units. Held-out RMSE is reported in the units of the selected target.
+The `midas` profile uses the paper's FNN widths (512, 512, 256, 512, 512, 256, 301), LeakyReLU, Adam, a learning rate of 3.613 × 10⁻⁴, batches of 32 and 1,700 epochs. This implementation uses a seeded, approximately 70/15/15 split and fits both standard scalers on the training rows. The MLP minimizes mean squared error in standardized units. Training and validation plots report standardized RMSE. Held-out RMSE uses the original target units.
 
 The default `baseline` profile uses the architecture of the original public script. For a direct Lab surrogate used in the earlier color-only workflow, run `python AAO_FNN.py train --target lab --data data/lab.xlsx --output-dir outputs/lab`. New checkpoints include the architecture and preprocessing. Legacy `FNN_T.pth` and `FNN_Lab.pth` with serialized scikit-learn scalers can be used with `predict --trust-legacy-checkpoint` when the file source is trusted.
 
@@ -53,7 +53,7 @@ The example workbook is a small execution check. The article explains how to req
 | `predicted_vs_actual.png` | Up to three held-out spectrum overlays |
 | `lab_predictions.csv` | Actual and predicted coordinates in Lab mode |
 
-The original repository plots are also available for reference. [Spectrum overlays](results/predicted_vs_actual.png) · [Loss curve](results/MSE_curve.png) · [Transmittance scatter](results/scatter_all.png)
+Example plots from the original public FNN run show three views of the model output. [Spectrum overlays](results/predicted_vs_actual.png) · [Loss curve](results/MSE_curve.png) · [Transmittance scatter](results/scatter_all.png)
 
 ## Citation
 
