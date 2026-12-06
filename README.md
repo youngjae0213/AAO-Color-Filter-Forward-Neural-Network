@@ -1,18 +1,37 @@
 # AAO Color Filter · Forward Neural Network
 
-A PyTorch surrogate predicts the 400–700 nm transmittance spectrum of a nanoporous Ag/AAO/Ag Fabry–Perot color filter from its geometry. In **MIDAS**, the surrogate screens structures proposed by a mixture density network (MDN) before selected designs are re-simulated with FDTD. [Inverse design with the MDN](https://github.com/youngjae0213/AAO-Color-Filter-Inverse-Neural-Network) · [Paper](https://doi.org/10.1021/acsaom.6c00260)
+Predict the visible transmittance spectrum of a nanoporous Fabry–Perot color filter from its geometry. The forward neural network (FNN) learns from electromagnetic simulations so it can evaluate proposed designs quickly. It is the forward stage of MIDAS, the study’s inverse-design and surrogate-validation framework.
 
-![Cross-section of a nanoporous AAO filter beside a transmittance spectrum from the example FDTD workbook](assets/forward-surrogate.png)
+[Quick start](#quick-start) · [Training](#train-on-your-fdtd-data) · [Companion inverse design](https://github.com/youngjae0213/AAO-Color-Filter-Inverse-Neural-Network) · [Paper](https://doi.org/10.1021/acsaom.6c00260)
 
-## How the FNN fits the study
+![Nanoporous Ag/AAO/Ag filter cross-section beside a transmittance spectrum from the FDTD example workbook](assets/forward-surrogate.png)
 
-The study simulated **22,491** geometries with finite-difference time-domain (FDTD) simulations. It varied pore radius, pore period and AAO thickness while holding both Ag layers at **20 nm**. The FNN learns the geometry-to-spectrum mapping from those simulations. For inverse design, the MDN proposes geometries and the FNN predicts their spectra. The companion repository converts target and predicted spectra to CIE Lab and computes CIEDE2000. Selected designs are checked with FDTD.
+## From filter geometry to spectrum
 
-The 2025 KNU-EE Research Congress poster explored forward prediction using transfer-matrix spectra. The FDTD-based surrogate described here was used in the later journal study.
+The filter is an Ag / anodic aluminum oxide (AAO) / Ag stack on glass. Light resonates in the porous AAO cavity between the silver layers. Changing the pore radius or period changes the porosity and effective refractive index of the cavity. Changing the AAO thickness changes the optical path through it. Together these parameters shape the wavelengths the filter transmits.
 
-## Run the example
+The study generated **22,491 geometry–spectrum pairs** with finite-difference time-domain (FDTD) simulations. The sweep used 2 nm steps for the three varying dimensions and excluded overlapping pores where the pore diameter exceeded the period. The transmittance spectrum contains **301 values**, one per nanometer from **400 to 700 nm**. See §4.1 of the [paper](https://doi.org/10.1021/acsaom.6c00260).
 
-Use Python 3.11 in a virtual environment. The five-row workbook exercises training, prediction and report generation on CPU.
+| Geometry input | Column | Study range |
+| --- | --- | --- |
+| Pore radius | `r_nm` | 10–50 nm |
+| Pore period | `p_nm` | 20–100 nm |
+| Top silver thickness | `topAg_nm` | Fixed at 20 nm |
+| AAO cavity thickness | `AAO_nm` | 150–250 nm |
+| Bottom silver thickness | `botAg_nm` | Fixed at 20 nm |
+
+## How the FNN is trained and used
+
+1. **Prepare the data.** The script shuffles the paired rows into roughly 70% training, 15% validation and 15% test sets. It learns the geometry and spectrum standardization parameters from the training rows and applies the same transformations to validation and test rows.
+2. **Fit the surrogate.** A multilayer perceptron maps the five standardized geometry inputs to 301 standardized transmittance values. Adam minimizes mean squared error against the simulated spectra. Training and validation curves report RMSE in standardized space.
+3. **Evaluate on held-out geometries.** The script reverses target standardization before comparing each predicted spectrum with its FDTD reference. The reported test RMSE is in transmittance-fraction units. Spectrum overlays show where curves disagree, and the scatter plot summarizes agreement across wavelengths.
+4. **Screen inverse-design candidates.** The companion mixture density network (MDN) proposes geometries for a target spectrum. The trained FNN predicts each candidate’s spectrum. The validation code converts the target and predicted spectra to CIE L\*a\*b\* and computes **ΔE<sub>2000</sub>** (CIEDE2000). Selected candidates can then be checked with FDTD. [Spectrum-to-color calculation](https://github.com/youngjae0213/AAO-Color-Filter-Inverse-Neural-Network#how-the-color-difference-is-calculated)
+
+Spectral RMSE and ΔE<sub>2000</sub> answer different questions. Spectral RMSE measures differences across sampled wavelengths. ΔE<sub>2000</sub> measures the perceptual color difference after the spectra have been converted under a specified illuminant and observer. The FNN is trained on spectra, which lets the same predictions be evaluated under a different color calculation. Its study settings cover the simulated geometry range and fixed silver thicknesses shown above.
+
+## Quick start
+
+Use Python 3.11 in a virtual environment. The five-row [example workbook](dataset_example.xlsx) shows the data format and exercises training, prediction and report generation on CPU.
 
 ```bash
 python -m pip install -r requirements.txt
@@ -22,38 +41,34 @@ python AAO_FNN.py predict --data dataset_example.xlsx --checkpoint outputs/demo/
 
 ## Train on your FDTD data
 
-Use a CSV or the first worksheet of an XLSX workbook. The script reads columns by name and orders the 301 wavelength columns numerically.
-
-| Role | Required columns |
-| --- | --- |
-| Geometry, in nm | `r_nm` (pore radius), `p_nm` (pore period), `topAg_nm` (top Ag), `AAO_nm` (AAO layer), `botAg_nm` (bottom Ag) |
-| Spectrum target, transmittance fraction | `T_400` through `T_700`, inclusive, at 1 nm intervals |
-| Lab target, when using `--target lab` | `L`, `a`, `b` |
-
-Training expects geometry and the selected target. Prediction expects geometry only.
+Use a CSV or the first worksheet of an XLSX workbook. For spectral training, include all five geometry columns and `T_400` through `T_700` as transmittance fractions. The script selects the columns by name and orders wavelengths from 400 to 700 nm. For prediction, a table containing only the geometry columns is sufficient.
 
 ```bash
 python AAO_FNN.py train --profile midas --data data/spectra.csv --output-dir outputs/midas
 ```
 
-The `midas` profile uses the paper's FNN widths (512, 512, 256, 512, 512, 256, 301), LeakyReLU, Adam, a learning rate of 3.613 × 10⁻⁴, batches of 32 and 1,700 epochs. This implementation uses a seeded, approximately 70/15/15 split and fits both standard scalers on the training rows. The MLP minimizes mean squared error in standardized units. Training and validation plots report standardized RMSE. Held-out RMSE uses the original target units.
+| Profile | Hidden layers | Activation | Batch size | Learning rate | Epochs |
+| --- | --- | --- | ---: | ---: | ---: |
+| `baseline` (default) | 64, 128, 128, 128 | ReLU | 16 | 0.001 | 2,000 |
+| `midas` | 512, 512, 256, 512, 512, 256 | LeakyReLU | 32 | 0.0003613 | 1,700 |
 
-The default `baseline` profile uses the architecture of the original public script. For a direct Lab surrogate used in the earlier color-only workflow, run `python AAO_FNN.py train --target lab --data data/lab.xlsx --output-dir outputs/lab`. New checkpoints include the architecture and preprocessing. Legacy `FNN_T.pth` and `FNN_Lab.pth` with serialized scikit-learn scalers can be used with `predict --trust-legacy-checkpoint` when the file source is trusted.
+The `midas` profile follows the FNN architecture and training settings in §4.2 of the paper. The repository makes its own seeded split. Benchmark comparisons require the original research data and split. To align the held-out split across these two repositories, train on the same input rows in the same order and use the same `--seed`. [Paper and data availability](https://doi.org/10.1021/acsaom.6c00260)
 
-The example workbook is a small execution check. The article explains how to request the full research data. Comparing against the published benchmark requires the original experiment setup and split. [Publication and Supporting Information](https://doi.org/10.1021/acsaom.6c00260)
+## Read the outputs
 
-## Outputs
-
-| Output | What it contains |
+| File | Use |
 | --- | --- |
-| `fnn_spectrum.pt` or `fnn_lab.pt` | Trained surrogate, input and target schema, and scaler parameters |
-| `1_rmse_vs_epoch.xlsx`, `rmse_curve.png` | Training and validation RMSE |
-| `2_spectrum_prediction_results.xlsx` | Held-out FDTD and predicted spectra on separate sheets |
-| `3_scatter_actual_vs_predicted.xlsx`, `scatter_all.png` | Paired transmittance values and comparison plot. Large point tables use CSV. |
-| `predicted_vs_actual.png` | Up to three held-out spectrum overlays |
-| `lab_predictions.csv` | Actual and predicted coordinates in Lab mode |
+| `fnn_spectrum.pt` | Load the model, geometry column order, wavelength grid and scaler parameters for inference or MDN validation |
+| `1_rmse_vs_epoch.xlsx`, `rmse_curve.png` | Compare training and validation error over time |
+| `2_spectrum_prediction_results.xlsx` | Compare FDTD and predicted spectra for held-out geometries on paired sheets |
+| `predicted_vs_actual.png`, `scatter_all.png` | Inspect spectrum overlays and wavelength-level agreement |
+| `3_scatter_actual_vs_predicted.xlsx` | Inspect paired simulated and predicted transmittance values. Large tables export as CSV. |
 
-Example plots from the original public FNN run show three views of the model output. [Spectrum overlays](results/predicted_vs_actual.png) · [Loss curve](results/MSE_curve.png) · [Transmittance scatter](results/scatter_all.png)
+The original public FNN run has three example plots. [Spectrum overlays](results/predicted_vs_actual.png) · [Training and validation curve](results/MSE_curve.png) · [Transmittance scatter](results/scatter_all.png)
+
+## Direct Lab prediction
+
+The earlier color-only workflow learns geometry → Lab directly. Train with `--target lab` and columns `L`, `a` and `b` alongside the geometry. It produces `fnn_lab.pt` and `lab_predictions.csv`. Trusted legacy `FNN_T.pth` and `FNN_Lab.pth` checkpoints can be loaded with `predict --trust-legacy-checkpoint`.
 
 ## Citation
 
